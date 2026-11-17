@@ -1,13 +1,16 @@
-# HypercubeRouting
+# Formal Verification of Bit-Fixing Routing on Hypercube Graphs
 
-## GitHub configuration
+Final project for **CSCI 1715: Formal Proof and Verification** at Brown University.
 
-To set up your new GitHub repository, follow these steps:
+This project aims to formally verify the Bit-Fixing Routing algorithm on hypercube graphs using Lean 4.
 
-* Under your repository name, click **Settings**.
-* In the **Actions** section of the sidebar, click "General".
-* Check the box **Allow GitHub Actions to create and approve pull requests**.
-* Click the **Pages** section of the settings sidebar.
-* In the **Source** dropdown menu, select "GitHub Actions".
+The main goals are to:
 
-After following the steps above, you can remove this section from the README file.
+- Define hypercube graphs and Hamming distance.
+- Implement the Bit-Fixing Routing algorithm.
+- Prove that the generated route follows valid edges and reaches the destination.
+- Prove that the algorithm produces a shortest path.
+
+**Tools:** Lean 4, Mathlib
+
+**Status:** Work in progress.
