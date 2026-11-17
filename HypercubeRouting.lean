@@ -1,1 +1,1 @@
-import HypercubeRouting.Basic
+import HypercubeRouting.Hypercube
