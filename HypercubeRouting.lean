@@ -1,1 +1,5 @@
 import HypercubeRouting.Hypercube
+import HypercubeRouting.BitFixing
+import HypercubeRouting.PathValidity
+import HypercubeRouting.Correctness
+import HypercubeRouting.ShortestPath
