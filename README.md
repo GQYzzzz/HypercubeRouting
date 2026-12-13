@@ -6,8 +6,6 @@ Final project for **CSCI 1715: Formal Proof and Verification** at Brown Universi
 
 **Development repository:** https://github.com/GQYzzzz/HypercubeRouting
 
-The development repository is currently private. The submitted source files can be built independently of access to that repository.
-
 This project implements deterministic bit-fixing routing on hypercube graphs in Lean 4 and proves its path validity, destination correctness, and shortest-path optimality using Mathlib.
 
 **Status:** All three core verification goals are proved, and `lake build` passes. The project contains no `sorry`, `admit`, or custom axiom declarations. The arbitrary-coordinate-order extension is also proved. It covers every permutation of the coordinates, including every possible outcome of a random shuffle.
