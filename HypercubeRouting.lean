@@ -3,3 +3,4 @@ import HypercubeRouting.BitFixing
 import HypercubeRouting.PathValidity
 import HypercubeRouting.Correctness
 import HypercubeRouting.ShortestPath
+import HypercubeRouting.ArbitraryOrder

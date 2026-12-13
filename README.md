@@ -2,9 +2,25 @@
 
 Final project for **CSCI 1715: Formal Proof and Verification** at Brown University.
 
+**Author:** Qianyun Gong
+
+**Development repository:** https://github.com/GQYzzzz/HypercubeRouting
+
+The development repository is currently private. The submitted source files can be built independently of access to that repository.
+
 This project implements deterministic bit-fixing routing on hypercube graphs in Lean 4 and proves its path validity, destination correctness, and shortest-path optimality using Mathlib.
 
-**Status:** All three core verification goals are proved, and `lake build` passes. The project contains no `sorry`, `admit`, or custom axiom declarations. Report and presentation preparation are separate from the verified implementation.
+**Status:** All three core verification goals are proved, and `lake build` passes. The project contains no `sorry`, `admit`, or custom axiom declarations. The arbitrary-coordinate-order extension is also proved. It covers every permutation of the coordinates, including every possible outcome of a random shuffle.
+
+## Main result and where to find it
+
+For every dimension `d : Nat` and every source and target `s t : Vertex d`, bit-fixing routing produces a nonempty sequence starting at `s`, following hypercube edges, and ending at `t`. Its edge count equals the Hamming distance between `s` and `t`, and is no greater than the length of **any** walk from `s` to `t`.
+
+The central optimality theorem is **`bitFixingRoute_shortest`** in [ShortestPath.lean](HypercubeRouting/ShortestPath.lean). The companion theorems `bitFixingRoute_valid`, `bitFixingRoute_reaches_target`, and `routeLength_eq_hammingDistance` establish validity, arrival, and the exact length. Together these are the three original verification goals.
+
+The extension's bundled theorem **`bitFixingRouteInOrder_correct_of_perm`** in [ArbitraryOrder.lean](HypercubeRouting/ArbitraryOrder.lean) establishes all these guarantees for any permutation of the coordinates. More generally, the component results allow repeated coordinates and require only that every initial mismatch is included.
+
+To review the project, start with the definitions in `Hypercube.lean` and `BitFixing.lean`, then read `PathValidity.lean`, `Correctness.lean`, and `ShortestPath.lean` in that order. `ArbitraryOrder.lean` shows how the same auxiliary proofs support the extension. The statements and proof ideas are summarized below.
 
 ## Build
 
@@ -16,7 +32,7 @@ With Lean's `elan` toolchain manager installed, run the following from the proje
 lake build
 ```
 
-The default target imports all five project modules through `HypercubeRouting.lean`. The first build may need network access to obtain the toolchain and dependencies.
+The default target imports all six project modules through `HypercubeRouting.lean`. The first build may need network access to obtain the toolchain and dependencies.
 
 The latest verification completed successfully. Non-blocking linter warnings remain concerning module declarations, module documentation, and copyright headers.
 
@@ -38,6 +54,18 @@ def Adjacent {d : Nat} (u v : Vertex d) : Prop :=
 ```
 
 The graph `hypercube d : SimpleGraph (Vertex d)` uses this relation, together with proofs of symmetry and the absence of self-loops.
+
+## Modeling choices and why
+
+| Choice | Reason |
+| --- | --- |
+| Represent vertices as `Fin d → Bool` | The type enforces exactly `d` valid coordinate positions. Updating one coordinate is a function definition, and vertex equality can be proved coordinate by coordinate using function extensionality. No separate list-length invariant is needed. |
+| Define Hamming distance as `(Finset.univ.filter (fun i => u i ≠ v i)).card` | This directly counts mismatches. Finite-set arguments express how fixing one bit removes exactly one mismatch and establish the triangle inequality. |
+| Use Mathlib's `SimpleGraph` with adjacency equal to distance one | This matches a hypercube edge exactly and reuses Mathlib's `Walk` type to state optimality against arbitrary competing walks. Symmetry and absence of self-loops are proved when constructing the graph. |
+| Return a list of vertices, with a separate `IsChain` proof | This keeps the executable routing function simple while proving that consecutive vertices form edges. Endpoints are specified using `head?` and `getLast?`; edge count is list length minus one, with nonemptiness proved separately. |
+| Recurse over a finite coordinate list and skip matching bits | Structural recursion gives termination directly. Skipping matching bits avoids recording a stationary step, which would not be an edge in a loopless graph. |
+| Maintain coverage of all remaining mismatches | This invariant is sufficient for arrival and exact length. It does not assume sorted coordinates, so the proofs also apply to arbitrary orders, including repetitions. |
+| Compare route length with every `Walk s t` | This states shortest-path optimality directly, even against walks containing repetitions, without requiring a separate graph-distance definition. |
 
 ## Routing algorithm
 
@@ -112,6 +140,30 @@ The proof has two parts:
 
 Combining them shows that no walk with the same endpoints is shorter. Competitor walks may repeat vertices or edges.
 
+## Extension: arbitrary coordinate order
+
+`bitFixingRouteInOrder s t order` processes a caller-supplied list of coordinates, and `routeLengthInOrder s t order` counts its edges. The original `bitFixingRoute` is the instance with `order = List.finRange d`.
+
+For example, order `[2, 0, 3, 1]` gives:
+
+```text
+0101 → 0111 → 1111 → 1011
+```
+
+Coordinate 3 already matches and is skipped. This differs from the increasing-order route but still has length 3.
+
+The main extension theorem, `bitFixingRouteInOrder_correct_of_perm`, assumes `order.Perm (List.finRange d)`. For every such permutation it proves that the route starts at the source, follows legal edges, ends at the target, has length equal to Hamming distance, and is no longer than any walk with the same endpoints.
+
+The more general component theorems require only coverage of the initial mismatches:
+
+```lean
+∀ i : Fin d, s i ≠ t i → i ∈ order
+```
+
+Matching coordinates may be omitted, and repeated coordinates are allowed: revisiting a corrected coordinate adds no move. `routeLengthInOrder_eq_of_covers` shows that any two covering orders have equal route length. These results reuse the original auxiliary induction proofs, whose coverage invariant never required increasing order.
+
+This is a universal correctness result for arbitrary order, including every possible outcome of a random shuffle. It does not implement a random-number generator or assert a probability distribution. Random sampling that omits a mismatching coordinate does not satisfy the arrival guarantee. Computable examples in `ArbitraryOrder.lean` check a shuffled route, repeated coordinates, and an incomplete order.
+
 ## Project structure
 
 | File | Contents |
@@ -122,6 +174,7 @@ Combining them shows that no walk with the same endpoints is shorter. Competitor
 | `HypercubeRouting/PathValidity.lean` | Source, nonemptiness, and consecutive-edge validity proofs |
 | `HypercubeRouting/Correctness.lean` | Coverage invariant and destination correctness |
 | `HypercubeRouting/ShortestPath.lean` | Triangle inequality, exact route length, arbitrary-walk lower bound, and optimality |
+| `HypercubeRouting/ArbitraryOrder.lean` | Arbitrary-order routing, coverage and permutation guarantees, order-independent length, and examples |
 
 ## Verification scope and checks
 
@@ -131,4 +184,4 @@ The generated route is represented by a vertex list with an `IsChain` proof. Thi
 
 An axiom audit of the three main theorems reports only `propext`, `Classical.choice`, and `Quot.sound`, which are standard Lean foundations. There is no `sorryAx` dependency or project-specific axiom. Classical reasoning and two local elaboration settings are used in proofs; the routing definitions remain executable, and proofs are checked by Lean's kernel.
 
-The focus is the three core verification goals. Connectivity corollaries, a public arbitrary-order routing specification, and counting shortest paths are possible extensions rather than required results of this implementation.
+The three core verification goals and the arbitrary-order extension are complete. Connectivity corollaries and counting shortest paths remain possible future extensions.
