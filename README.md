@@ -1,75 +1,16 @@
 # Formal Verification of Bit-Fixing Routing on Hypercube Graphs
 
-Final project for **CSCI 1715: Formal Proof and Verification** at Brown University.
+**Qianyun Gong — CSCI 1715: Formal Proof and Verification, Brown University**
 
-**Author:** Qianyun Gong
+Repository: https://github.com/GQYzzzz/HypercubeRouting
 
-**Development repository:** https://github.com/GQYzzzz/HypercubeRouting
+## About this project
 
-This project implements deterministic bit-fixing routing on hypercube graphs in Lean 4 and proves its path validity, destination correctness, and shortest-path optimality using Mathlib.
+I learned about hypercube routing in CSCI 2952T and wanted to turn its intuitive correctness argument into a formal proof. In this project, I use Lean 4 and Mathlib to implement bit-fixing routing and prove three properties: path validity, destination correctness, and shortest-path optimality. I also extended the proofs to allow the bits to be fixed in any order.
 
-**Status:** All three core verification goals are proved, and `lake build` passes. The project contains no `sorry`, `admit`, or custom axiom declarations. The arbitrary-coordinate-order extension is also proved. It covers every permutation of the coordinates, including every possible outcome of a random shuffle.
+In a d-dimensional hypercube, each vertex is a string of d bits. Two vertices are connected when they differ in exactly one position. Bit-fixing routing moves from a source to a target by fixing one mismatching bit at a time and skipping bits that already match.
 
-## Main result and where to find it
-
-For every dimension `d : Nat` and every source and target `s t : Vertex d`, bit-fixing routing produces a nonempty sequence starting at `s`, following hypercube edges, and ending at `t`. Its edge count equals the Hamming distance between `s` and `t`, and is no greater than the length of **any** walk from `s` to `t`.
-
-The central optimality theorem is **`bitFixingRoute_shortest`** in [ShortestPath.lean](HypercubeRouting/ShortestPath.lean). The companion theorems `bitFixingRoute_valid`, `bitFixingRoute_reaches_target`, and `routeLength_eq_hammingDistance` establish validity, arrival, and the exact length. Together these are the three original verification goals.
-
-The extension's bundled theorem **`bitFixingRouteInOrder_correct_of_perm`** in [ArbitraryOrder.lean](HypercubeRouting/ArbitraryOrder.lean) establishes all these guarantees for any permutation of the coordinates. More generally, the component results allow repeated coordinates and require only that every initial mismatch is included.
-
-To review the project, start with the definitions in `Hypercube.lean` and `BitFixing.lean`, then read `PathValidity.lean`, `Correctness.lean`, and `ShortestPath.lean` in that order. `ArbitraryOrder.lean` shows how the same auxiliary proofs support the extension. The statements and proof ideas are summarized below.
-
-## Build
-
-The project uses **Lean 4.36.0** and **Mathlib v4.36.0**, specified in `lean-toolchain` and `lakefile.toml`. Exact dependency revisions are recorded in `lake-manifest.json`.
-
-With Lean's `elan` toolchain manager installed, run the following from the project root:
-
-```sh
-lake build
-```
-
-The default target imports all six project modules through `HypercubeRouting.lean`. The first build may need network access to obtain the toolchain and dependencies.
-
-The latest verification completed successfully. Non-blocking linter warnings remain concerning module declarations, module documentation, and copyright headers.
-
-## Mathematical model
-
-A vertex of the d-dimensional hypercube is a binary string of length d, represented as a function:
-
-```lean
-def Vertex (d : Nat) := Fin d → Bool
-```
-
-`Fin d` indexes coordinates from 0 through d − 1; `false` and `true` represent bits 0 and 1. In displayed strings, coordinates increase from left to right.
-
-The **Hamming distance** `hammingDistance u v` counts the coordinates at which `u` and `v` differ. Two vertices are adjacent exactly when this distance is 1:
-
-```lean
-def Adjacent {d : Nat} (u v : Vertex d) : Prop :=
-  hammingDistance u v = 1
-```
-
-The graph `hypercube d : SimpleGraph (Vertex d)` uses this relation, together with proofs of symmetry and the absence of self-loops.
-
-## Modeling choices and why
-
-| Choice | Reason |
-| --- | --- |
-| Represent vertices as `Fin d → Bool` | The type enforces exactly `d` valid coordinate positions. Updating one coordinate is a function definition, and vertex equality can be proved coordinate by coordinate using function extensionality. No separate list-length invariant is needed. |
-| Define Hamming distance as `(Finset.univ.filter (fun i => u i ≠ v i)).card` | This directly counts mismatches. Finite-set arguments express how fixing one bit removes exactly one mismatch and establish the triangle inequality. |
-| Use Mathlib's `SimpleGraph` with adjacency equal to distance one | This matches a hypercube edge exactly and reuses Mathlib's `Walk` type to state optimality against arbitrary competing walks. Symmetry and absence of self-loops are proved when constructing the graph. |
-| Return a list of vertices, with a separate `IsChain` proof | This keeps the executable routing function simple while proving that consecutive vertices form edges. Endpoints are specified using `head?` and `getLast?`; edge count is list length minus one, with nonemptiness proved separately. |
-| Recurse over a finite coordinate list and skip matching bits | Structural recursion gives termination directly. Skipping matching bits avoids recording a stationary step, which would not be an edge in a loopless graph. |
-| Maintain coverage of all remaining mismatches | This invariant is sufficient for arrival and exact length. It does not assume sorted coordinates, so the proofs also apply to arbitrary orders, including repetitions. |
-| Compare route length with every `Walk s t` | This states shortest-path optimality directly, even against walks containing repetitions, without requiring a separate graph-distance definition. |
-
-## Routing algorithm
-
-`fixBit u t i` creates a new vertex whose coordinate `i` matches target `t`, preserving all other coordinates. The algorithm examines coordinates in increasing order, skips matching bits, and fixes each mismatching bit.
-
-For example:
+For example, fixing coordinates from left to right gives:
 
 ```text
 Source: 0101
@@ -78,108 +19,126 @@ Target: 1011
 0101 → 1101 → 1001 → 1011
 ```
 
-The route has four vertices and three edges, matching the initial Hamming distance of 3.
+There are three moves. This equals the Hamming distance, which counts the positions where the source and target differ.
 
-The implementation exposes:
+## Main result
 
-| Definition | Purpose |
-| --- | --- |
-| `fixBit u t i` | Set one coordinate to its target value |
-| `routeAux u t coords` | Process a supplied coordinate list recursively |
-| `bitFixingRoute s t` | Process `List.finRange d`, covering all coordinates in order |
-| `routeLength s t` | Count edges as the generated list's length minus one |
+The main result is that bit-fixing routing gives a valid route from the source to the target, and this route is shortest. This holds for every dimension and every pair of vertices.
 
-The output is a list of vertices containing the source and destination. Equal endpoints produce a singleton list and zero edges. Dimension zero is supported. Recursion terminates structurally because each call processes the tail of the coordinate list.
-
-## Verified properties
-
-All declarations below are in the `HypercubeRouting` namespace and are available after:
+The main optimality theorem is `bitFixingRoute_shortest` in [ShortestPath.lean](HypercubeRouting/ShortestPath.lean):
 
 ```lean
-import HypercubeRouting
-open HypercubeRouting
-```
-
-### 1. Path validity
-
-```lean
-theorem bitFixingRoute_valid {d : Nat} (s t : Vertex d) :
-    (bitFixingRoute s t).IsChain (hypercube d).Adj
-```
-
-Every consecutive pair of generated vertices is connected by a hypercube edge. Supporting theorems `bitFixingRoute_head?` and `bitFixingRoute_ne_nil` establish that the route starts at the source and is nonempty.
-
-The proof inducts on the coordinate list. A matching coordinate contributes no move. A mismatching coordinate contributes one legal edge, followed by the recursively valid route.
-
-### 2. Destination correctness
-
-```lean
-theorem bitFixingRoute_reaches_target {d : Nat} (s t : Vertex d) :
-    (bitFixingRoute s t).getLast? = some t
-```
-
-The final vertex is the target. The auxiliary proof maintains a coverage invariant: every coordinate still differing from the target belongs to the remaining coordinate list. When that list is empty, no mismatches remain, and function extensionality gives equality with the target.
-
-### 3. Shortest-path optimality
-
-```lean
-theorem routeLength_eq_hammingDistance {d : Nat} (s t : Vertex d) :
-    routeLength s t = hammingDistance s t
-
 theorem bitFixingRoute_shortest {d : Nat} (s t : Vertex d)
     (p : (hypercube d).Walk s t) :
     routeLength s t ≤ p.length
 ```
 
-The proof has two parts:
+Here, `p` is any walk from `s` to `t`, including walks with repeated vertices. The theorem says that the route generated by my algorithm is no longer than `p`. The other main theorems show that this route follows legal edges, reaches the target, and has length exactly equal to the Hamming distance.
 
-1. Each actual move removes exactly one mismatch. Induction gives a route with `hammingDistance s t + 1` vertices, hence exactly `hammingDistance s t` edges.
-2. Hamming distance satisfies the triangle inequality. Induction on any hypercube `Walk` shows that its length is at least the Hamming distance between its endpoints.
+## How I modeled it in Lean
 
-Combining them shows that no walk with the same endpoints is shorter. Competitor walks may repeat vertices or edges.
+### Vertices and Hamming distance
 
-## Extension: arbitrary coordinate order
+I represent a vertex as a function from coordinate positions to bits:
 
-`bitFixingRouteInOrder s t order` processes a caller-supplied list of coordinates, and `routeLengthInOrder s t order` counts its edges. The original `bitFixingRoute` is the instance with `order = List.finRange d`.
+```lean
+def Vertex (d : Nat) := Fin d → Bool
+```
 
-For example, order `[2, 0, 3, 1]` gives:
+`Fin d` contains the valid indices from 0 to d − 1, and `Bool` gives the bit at each position. I chose this representation because it makes accessing and updating a coordinate straightforward. The type already restricts the valid positions, so I do not need a separate proof that a list of bits has the right length.
+
+For Hamming distance, I filter the finite set of all coordinates to keep the positions where the vertices differ, then count them:
+
+```lean
+def hammingDistance {d : Nat} (u v : Vertex d) : Nat := by
+  unfold Vertex at u v
+  exact (Finset.univ.filter (fun i : Fin d => u i ≠ v i)).card
+```
+
+This matches the mathematical definition directly. It also lets me use finite-set lemmas to prove that fixing one mismatching bit decreases the distance by one.
+
+### The hypercube graph
+
+I define adjacency using Hamming distance:
+
+```lean
+def Adjacent {d : Nat} (u v : Vertex d) : Prop :=
+  hammingDistance u v = 1
+```
+
+I then use this relation to define `hypercube d : SimpleGraph (Vertex d)`, proving symmetry and the absence of self-loops. I chose Mathlib's `SimpleGraph` so I could use its `Walk` type when comparing my route with other walks.
+
+### The routing algorithm
+
+`fixBit u t i` sets coordinate `i` of `u` to the target value `t i` and leaves every other coordinate unchanged.
+
+`routeAux u t coords` recursively processes a list of coordinates. If a bit already matches, it skips that coordinate. Otherwise, it records the current vertex and continues from the updated vertex. Each recursive call processes the tail of the list, so termination follows from structural recursion.
+
+`bitFixingRoute s t` uses `List.finRange d` as the coordinate list, giving the original increasing-order algorithm. I return a list of vertices and prove separately that consecutive vertices are adjacent using `List.IsChain`. This keeps the algorithm definition simple and lets me state its endpoints using `head?` and `getLast?`.
+
+The list includes both endpoints, so `routeLength s t` is its length minus one. If the source already equals the target, the route is a singleton and takes zero moves. Skipping matching bits is important because staying at the same vertex would not be a legal edge.
+
+## Proof ideas
+
+### 1. Path validity
+
+`bitFixingRoute_valid` proves that every consecutive pair in the route is adjacent. I first prove that fixing a mismatching coordinate changes exactly one bit, so it produces a legal edge. Then I use induction on the coordinate list to prove validity of the whole route.
+
+I also prove that the route is nonempty and starts at the source.
+
+### 2. Destination correctness
+
+`bitFixingRoute_reaches_target` proves that the last vertex is the target.
+
+The key invariant is that every coordinate still differing from the target appears in the remaining coordinate list. Fixing one coordinate preserves this condition for the other mismatches. When the list is empty, no mismatches can remain, so the current vertex equals the target.
+
+### 3. Shortest-path optimality
+
+I prove this in two parts:
+
+1. `routeLength_eq_hammingDistance` shows that my route takes exactly as many moves as the initial number of mismatches. Each actual move removes one mismatch.
+2. `hammingDistance_le_walk_length` shows that any walk between the same endpoints takes at least that many moves. I prove this using the triangle inequality for Hamming distance and induction on the walk.
+
+Combining these gives `bitFixingRoute_shortest`. Comparing with every walk states optimality directly, without introducing a separate graph-distance definition.
+
+## Extension: fixing bits in any order
+
+After proving the increasing-order algorithm, I extended it to `bitFixingRouteInOrder s t order`, which takes a supplied coordinate list. For example, order `[2, 0, 3, 1]` gives:
 
 ```text
 0101 → 0111 → 1111 → 1011
 ```
 
-Coordinate 3 already matches and is skipped. This differs from the increasing-order route but still has length 3.
+The route is different, but it still takes three moves. Coordinates are numbered from left to right starting at zero, and coordinate 3 is skipped because it already matches.
 
-The main extension theorem, `bitFixingRouteInOrder_correct_of_perm`, assumes `order.Perm (List.finRange d)`. For every such permutation it proves that the route starts at the source, follows legal edges, ends at the target, has length equal to Hamming distance, and is no longer than any walk with the same endpoints.
+The theorem `bitFixingRouteInOrder_correct_of_perm` in [ArbitraryOrder.lean](HypercubeRouting/ArbitraryOrder.lean) proves that any permutation of all coordinates gives a route that starts at the source, follows legal edges, reaches the target, and is shortest.
 
-The more general component theorems require only coverage of the initial mismatches:
+The auxiliary proofs actually need only this condition:
 
 ```lean
 ∀ i : Fin d, s i ≠ t i → i ∈ order
 ```
 
-Matching coordinates may be omitted, and repeated coordinates are allowed: revisiting a corrected coordinate adds no move. `routeLengthInOrder_eq_of_covers` shows that any two covering orders have equal route length. These results reuse the original auxiliary induction proofs, whose coverage invariant never required increasing order.
+In other words, the list must include every initial mismatch. Repeated coordinates are allowed, since fixing the same coordinate again adds no move. Matching coordinates can be omitted. This works because the coverage invariant in the original proof never depended on the coordinates being in increasing order.
 
-This is a universal correctness result for arbitrary order, including every possible outcome of a random shuffle. It does not implement a random-number generator or assert a probability distribution. Random sampling that omits a mismatching coordinate does not satisfy the arrival guarantee. Computable examples in `ArbitraryOrder.lean` check a shuffled route, repeated coordinates, and an incomplete order.
+This proves correctness for every possible result of randomly shuffling the coordinates. I have not implemented a random-number generator or a probability model. An order that leaves out a mismatching coordinate does not have the same arrival guarantee.
 
-## Project structure
+## Files
 
-| File | Contents |
+| File | What it contains |
 | --- | --- |
-| `HypercubeRouting.lean` | Entry point importing every project module |
-| `HypercubeRouting/Hypercube.lean` | Vertices, Hamming distance and basic properties, adjacency, and `SimpleGraph` |
-| `HypercubeRouting/BitFixing.lean` | Single-bit updates and their properties, routing algorithm, and route length |
-| `HypercubeRouting/PathValidity.lean` | Source, nonemptiness, and consecutive-edge validity proofs |
-| `HypercubeRouting/Correctness.lean` | Coverage invariant and destination correctness |
-| `HypercubeRouting/ShortestPath.lean` | Triangle inequality, exact route length, arbitrary-walk lower bound, and optimality |
-| `HypercubeRouting/ArbitraryOrder.lean` | Arbitrary-order routing, coverage and permutation guarantees, order-independent length, and examples |
+| `HypercubeRouting.lean` | Imports all the project modules |
+| `HypercubeRouting/Hypercube.lean` | Vertices, Hamming distance, adjacency, and the hypercube graph |
+| `HypercubeRouting/BitFixing.lean` | Bit updates, the routing algorithm, and route length |
+| `HypercubeRouting/PathValidity.lean` | Proof that the route starts at the source and follows legal edges |
+| `HypercubeRouting/Correctness.lean` | Coverage invariant and proof that the route reaches the target |
+| `HypercubeRouting/ShortestPath.lean` | Exact route length and shortest-path optimality |
+| `HypercubeRouting/ArbitraryOrder.lean` | Arbitrary-order extension and examples |
 
-## Verification scope and checks
+The files follow this order, so the definitions in `Hypercube.lean` and `BitFixing.lean` are a good starting point for reading the proofs.
 
-The main theorems quantify over every natural-number dimension and every pair of vertices. Separate local Lean checks also confirmed the example route, equal endpoints, zero dimensions, a one-dimensional move, a mismatch only at the last coordinate, and all coordinates differing. Those scratch checks are not included in the repository; the general proofs are checked by `lake build`.
+## Current status
 
-The generated route is represented by a vertex list with an `IsChain` proof. This project does not separately construct a `SimpleGraph.Path` object or prove a `Nodup` theorem for that list. Its verified specification is consecutive-edge validity, correct endpoints, and minimal edge count relative to every `Walk` with those endpoints.
+The three original verification goals and the arbitrary-order extension are complete, with no `sorry`, `admit`, or custom axioms. The results apply to all natural-number dimensions, including dimension zero, and to equal source and target vertices.
 
-An axiom audit of the three main theorems reports only `propext`, `Classical.choice`, and `Quot.sound`, which are standard Lean foundations. There is no `sorryAx` dependency or project-specific axiom. Classical reasoning and two local elaboration settings are used in proofs; the routing definitions remain executable, and proofs are checked by Lean's kernel.
-
-The three core verification goals and the arbitrary-order extension are complete. Connectivity corollaries and counting shortest paths remain possible future extensions.
+The route is represented as a vertex list with proofs about adjacency, endpoints, and length. I have not separately packaged it as a `SimpleGraph.Path` or proved a `Nodup` theorem for the list. A possible next step would be to count how many shortest routes exist between two vertices.
